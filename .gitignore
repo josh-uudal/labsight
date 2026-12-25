@@ -1,0 +1,6 @@
+# Your own defaults and projects, private to your machine
+personal.md
+
+__pycache__/
+.DS_Store
+Thumbs.db

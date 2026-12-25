@@ -1,0 +1,102 @@
+{
+  "site": "homelab",
+  "title": "Phase 2: problems and fixes",
+  "footer_title": "Phase 2: reverse proxy and HTTPS",
+  "dates": "2026-03-02 to 06",
+  "intro": "Putting an nginx reverse proxy in front of two containers and adding HTTPS. This covers what went wrong or nearly did, why, how it was handled, what's still open, and the lessons. Phase 1 is in `homelab-phase-1-problems.pdf`.",
+  "summary": [
+    {
+      "label": "Where it stands",
+      "text": "**The proxy** serves both apps over HTTPS on `lab.example.test`. Certificate renewal is set up but hasn't run yet."
+    },
+    {
+      "label": "Problems",
+      "text": "**3 found: 1 avoided, 1 explained, 1 still open.** The open one is yours: test that renewal reloads nginx (problem 3)."
+    },
+    {
+      "label": "Cost",
+      "text": "**$0.** Everything runs on the existing machine; the certificate is free."
+    }
+  ],
+  "problems": [
+    {
+      "title": "The app saw every visitor as 172.18.0.2",
+      "status": "explained",
+      "what": "The app's log showed the same client address, **172.18.0.2**, for every request.",
+      "why": "That's the proxy's address on the Docker network. The app only sees who opened *its* connection, and that's always nginx.",
+      "fix": "nginx now sends `X-Forwarded-For`, and the app is told to trust it only from the proxy's network.",
+      "lesson": "Behind a proxy, the client's address is a header someone chose to send. Trust it only from the proxy."
+    },
+    {
+      "title": "Publishing the app's port would have bypassed the proxy",
+      "status": "avoided",
+      "what": "The first `compose.yml` published the app on `0.0.0.0:8080` as well as through nginx.",
+      "why": "A published port listens on every interface, so anyone could skip HTTPS and the proxy's limits by using port 8080.",
+      "fix": "Removed the app's `ports:`. Only nginx publishes anything; the app is reachable only on the internal network.",
+      "lesson": "Publish only what the outside world should reach. Everything else talks over an internal network."
+    },
+    {
+      "title": "Renewal won't load the new certificate by itself",
+      "status": "open",
+      "what": "The renewal job replaces the certificate files, but nginx keeps serving the old certificate from memory.",
+      "why": "nginx reads certificates only at start or reload. New files on disk change nothing until then.",
+      "fix": "Add a deploy hook that runs `nginx -s reload`, then test it with a dry run.",
+      "lesson": "Know when a program reads its config: at start, on reload, or on every request."
+    }
+  ],
+  "sections": [
+    {
+      "heading": "Why it's built this way",
+      "rows": [
+        {
+          "label": "One entry point",
+          "text": "Only the proxy is reachable from outside, so HTTPS, limits and logs live in one place."
+        },
+        {
+          "label": "By hand first",
+          "text": "The nginx config was written line by line before any generator, so each directive has a reason."
+        }
+      ]
+    }
+  ],
+  "lessons": [
+    "Behind a proxy, trust forwarded headers only from the proxy itself.",
+    "Publish only the ports the outside world should reach.",
+    "Know when a program rereads its config and certificates."
+  ],
+  "lessons_note": "Guide: `docs/homelab-phase-2-guide.md`. Progress for every phase: `docs/homelab-roadmap.md`.",
+  "todo": [
+    {
+      "label": "Renewal reload",
+      "text": "Add the deploy hook and test it with a dry run (problem 3)."
+    }
+  ],
+  "review": [
+    {
+      "q": "Why did the app log the same client address for every request?",
+      "a": "The app only sees the peer of its own TCP connection, which is always the proxy. The real client address has to be passed in a header like `X-Forwarded-For`."
+    },
+    {
+      "q": "Why does a renewed certificate not take effect until nginx reloads?",
+      "a": "nginx loads certificates into memory at start and on reload. Changing the files on disk doesn't touch the copy it's serving."
+    }
+  ],
+  "glossary": [
+    {
+      "term": "reverse proxy",
+      "def": "A server that takes requests from outside and passes them to the apps behind it, so the apps are never reached directly."
+    },
+    {
+      "term": "`X-Forwarded-For`",
+      "def": "A header a proxy adds with the client's real address. Anyone can send it, so trust it only from your own proxy."
+    },
+    {
+      "term": "published port",
+      "def": "A container port mapped to a port on the host (`ports:` in Compose). It listens on every interface unless you name one."
+    },
+    {
+      "term": "deploy hook",
+      "def": "A command the certificate tool runs after a successful renewal, e.g. `nginx -s reload`."
+    }
+  ]
+}

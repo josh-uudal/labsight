@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download a file only when it changed: HTTP 304 with curl</title>
+<style>
+:root {
+  --bg: #ffffff; --text: #1f1f1f; --muted: #6b6b6b; --line: #e3e3e3; --panel: #f4f4f4;
+  --code-bg: #f6f6f6; --accent: #e2531f; --link: #1f5fbf; --tip-bg: #1f1f1f; --tip-text: #ffffff;
+  --term-line: #e2531f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161616; --text: #e8e8e8; --muted: #a0a0a0; --line: #333333; --panel: #222222;
+    --code-bg: #1e1e1e; --accent: #f07a4a; --link: #7fb0ff; --tip-bg: #f2f2f2; --tip-text: #161616;
+    --term-line: #f07a4a;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161616; --text: #e8e8e8; --muted: #a0a0a0; --line: #333333; --panel: #222222;
+  --code-bg: #1e1e1e; --accent: #f07a4a; --link: #7fb0ff; --tip-bg: #f2f2f2; --tip-text: #161616;
+  --term-line: #f07a4a;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+main { max-width: 820px; margin: 0 auto; padding: 32px 16px 80px; }
+.note { color: var(--muted); font-size: 14px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+h1 { font-size: 30px; line-height: 1.25; margin: 8px 0 16px; }
+h2 { font-size: 22px; margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); }
+h3 { font-size: 18px; margin-top: 28px; }
+a { color: var(--link); }
+code, pre { font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; font-size: 14px; }
+:not(pre) > code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+.code { position: relative; margin: 16px 0; }
+pre {
+  margin: 0; background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px;
+  padding: 36px 16px 14px; overflow-x: auto; line-height: 1.5;  /* top: room for the Copy button */
+}
+.code .copy {
+  position: absolute; top: 6px; right: 6px; font: 12px "Segoe UI", system-ui, sans-serif;
+  background: var(--bg); color: var(--muted); border: 1px solid var(--line); border-radius: 4px;
+  padding: 2px 8px; cursor: pointer;
+}
+table { display: block; overflow-x: auto; border-collapse: collapse; margin: 16px 0; font-size: 15px; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--panel); }
+blockquote { margin: 16px 0; padding: 4px 16px; background: var(--panel); border-left: 4px solid var(--accent); }
+details { margin: 12px 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px; }
+summary { cursor: pointer; color: var(--muted); font-weight: 600; list-style: none; }
+summary::-webkit-details-marker { display: none; }  /* guides write their own ▶ */
+details[open] summary { margin-bottom: 8px; }
+li.task { list-style: none; margin-left: -1.2em; }
+li.task input { margin-right: 6px; }
+.term, .term-sample { border-bottom: 1.5px dotted var(--term-line); cursor: help; }
+.term:focus { outline: 2px solid var(--term-line); outline-offset: 1px; }
+#tip {
+  position: fixed; z-index: 10; max-width: min(360px, calc(100vw - 32px)); padding: 8px 12px;
+  background: var(--tip-bg); color: var(--tip-text); border-radius: 6px; font-size: 14px;
+  line-height: 1.45; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); pointer-events: none; display: none;
+}
+#tip b { display: block; margin-bottom: 2px; }
+#tip code { background: none; padding: 0; color: inherit; }
+</style>
+</head>
+<body>
+<main>
+<p class="note">Hover or tap a <span class="term-sample">dotted term</span> for its meaning. Built from <code>GUIDE.md</code> on 2026-12-26.</p>
+<h1 id="download-a-file-only-when-it-changed-http-304-with-curl">Download a file only when it changed: HTTP 304 with curl</h1>
+<p>You'll run a small web server on your own machine, download a file from it, then ask for it
+again in a way that costs zero bytes. Browsers, CDNs and package managers all do this. By the
+end you'll know which header makes it work, and how it can quietly serve you an old file.</p>
+<p><strong>Level:</strong> working. Ask for a deeper or lighter version of any step if it's not the right fit.</p>
+<p><strong>How this guide works</strong></p>
+<ul>
+<li><strong>Your folder:</strong> <code>~/labs/http-304</code>. You write everything there.</li>
+<li><strong>Answer key:</strong> none. Hints and answers are folded under ▶ so you only open them when stuck.</li>
+<li><strong>Each step:</strong> predict before you run, check the result, then break something on purpose.</li>
+<li><strong>Your answers:</strong> write them in <code>notes.md</code> under each step's heading, then say &quot;check my
+answers&quot; (or &quot;check Step 3&quot;).</li>
+<li><strong>Time:</strong> roughly 30 minutes. Steps are checkpoints, so you can stop after any of them.</li>
+<li><strong>Easier to read:</strong> open <a href="GUIDE.html"><code>GUIDE.html</code></a> in a browser. Hover or tap a dotted
+term, even inside a command, to see what it means.</li>
+</ul>
+<p><strong>By the end you can:</strong></p>
+<ul>
+<li>explain what a <span class="term" tabindex="0" data-term="0">304</span> response is, and what it leaves out</li>
+<li>make a <span class="term" tabindex="0" data-term="6">conditional request</span> by hand and read the server's answer</li>
+<li>show a case where the server says &quot;not modified&quot; about a file that did change</li>
+<li>set up a repeat download that only transfers new versions</li>
+</ul>
+<hr />
+<h2 id="decisions-this-guide-makes">Decisions this guide makes</h2>
+<p><strong>1. Python's built-in server, not nginx.</strong> There's nothing to install or configure. It gives
+up <code><span class="term" tabindex="0" data-term="3">ETag</span></code>, the more precise way to check for changes, because this server doesn't send one.
+Step 3 shows why that matters.</p>
+<p><strong>2. Dates before ETags.</strong> <code><span class="term" tabindex="0" data-term="1">Last-Modified</span></code> is easy to read and to fake, so you can see the
+mechanism. Real servers usually send both.</p>
+<h2 id="step-0-before-you-start">Step 0: Before you start</h2>
+<ol>
+<li>
+<p><strong>Python and curl.</strong> On Windows, use Git Bash for this lab. If <code>python</code> isn't found, use
+<code>python3</code>.</p>
+<pre><code class="language-bash">python --version
+curl --version
+</code></pre>
+<p><strong>Checked 2026-12-26:</strong> Python 3.14.7 and curl 8.21.0. Python needs to be 3.7 or newer;
+older versions ignore the header this lab is about.</p>
+</li>
+<li>
+<p><strong>Make the folder and a 12,000-byte file:</strong></p>
+<pre><code class="language-bash">mkdir -p ~/labs/http-304 &amp;&amp; cd ~/labs/http-304
+for i in $(seq 1000); do echo &quot;hello cache&quot;; done &gt; notes.txt
+</code></pre>
+</li>
+<li>
+<p><strong>Start the server</strong> in a second terminal, in the same folder. Leave it running.</p>
+<pre><code class="language-bash">python -m http.server 8000 <span class="term" tabindex="0" data-term="8">--bind</span> 127.0.0.1
+</code></pre>
+<p><code><span class="term" tabindex="0" data-term="8">--bind</span> 127.0.0.1</code> keeps it reachable from your machine only.</p>
+</li>
+</ol>
+<h2 id="step-1-see-what-the-server-tells-you-about-a-file">Step 1: See what the server tells you about a file</h2>
+<p><strong>Goal:</strong> find the piece of information that makes &quot;has it changed?&quot; answerable.</p>
+<p><strong>Do:</strong> ask for the headers only.</p>
+<pre><code class="language-bash">curl <span class="term" tabindex="0" data-term="9">-sI</span> http://127.0.0.1:8000/notes.txt
+</code></pre>
+<p><strong>Predict:</strong> before you run it, which header could you use later to ask whether the file
+changed? Is it about the file, or about this response?</p>
+<p><strong>Check:</strong> your dates will differ.</p>
+<pre><code class="language-text">HTTP/1.0 200 OK
+Server: SimpleHTTP/0.6 Python/3.14.7
+Date: Fri, 25 Dec 2026 19:22:54 GMT
+Content-type: text/plain
+Content-Length: 12000
+<span class="term" tabindex="0" data-term="1">Last-Modified</span>: Fri, 25 Dec 2026 19:22:51 GMT
+</code></pre>
+<blockquote>
+<p><strong>Learn:</strong></p>
+<ul>
+<li><code>Date</code> is when the server answered. <code><span class="term" tabindex="0" data-term="1">Last-Modified</span></code> is when the file last changed. Here
+they're three seconds apart, because the file was made just before the request.</li>
+<li>This server gets <code><span class="term" tabindex="0" data-term="1">Last-Modified</span></code> from the file's modified time on disk. It doesn't look
+at the contents.</li>
+<li>HTTP dates only go down to whole seconds.</li>
+</ul>
+</blockquote>
+<p><strong>Break it:</strong> ask for a file that isn't there: <code>curl <span class="term" tabindex="0" data-term="9">-sI</span> http://127.0.0.1:8000/nope.txt</code>.
+Expect <code>404 File not found</code> and no <code><span class="term" tabindex="0" data-term="1">Last-Modified</span></code>: with no file, there's no date to send.
+Nothing to put back.</p>
+<p><strong>Explain it back</strong></p>
+<ol>
+<li>Why is <code>Date</code> useless for deciding whether to download the file again?</li>
+</ol>
+<details><summary>▶ Answers</summary>
+<ol>
+<li>It changes with every response, even when the file doesn't. Only <code><span class="term" tabindex="0" data-term="1">Last-Modified</span></code> describes
+the file.</li>
+</ol>
+</details>
+<h2 id="step-2-ask-only-if-its-newer">Step 2: Ask &quot;only if it's newer&quot;</h2>
+<p><strong>Goal:</strong> make a <span class="term" tabindex="0" data-term="6">conditional request</span> by hand, so you see that it's only one extra header.</p>
+<p><strong>Do:</strong> save the server's date, then send it back with the next request.</p>
+<pre><code class="language-bash">since=$(curl <span class="term" tabindex="0" data-term="9">-sI</span> http://127.0.0.1:8000/notes.txt | tr -d '\r' | sed -n 's/^<span class="term" tabindex="0" data-term="1">Last-Modified</span>: //p')
+echo &quot;$since&quot;
+</code></pre>
+<p><strong>Predict:</strong> the first request below is plain, the second sends the date. What status code and
+how many bytes will each one get?</p>
+<pre><code class="language-bash">curl -s -o /dev/null <span class="term" tabindex="0" data-term="10">-w</span> '%{http_code} %{size_download} bytes\n' http://127.0.0.1:8000/notes.txt
+curl -s -o /dev/null <span class="term" tabindex="0" data-term="10">-w</span> '%{http_code} %{size_download} bytes\n' \
+  -H &quot;<span class="term" tabindex="0" data-term="2">If-Modified-Since</span>: $since&quot; http://127.0.0.1:8000/notes.txt
+</code></pre>
+<p><strong>Check:</strong></p>
+<pre><code class="language-text">200 12000 bytes
+<span class="term" tabindex="0" data-term="0">304</span> 0 bytes
+</code></pre>
+<p>If the second line says 200, run <code>echo &quot;$since&quot;</code>. An empty value means the first command
+didn't find the header.</p>
+<blockquote>
+<p><strong>Learn:</strong></p>
+<ul>
+<li><code><span class="term" tabindex="0" data-term="2">If-Modified-Since</span></code> turns a normal GET into a question: &quot;send it only if it changed after
+this date&quot;.</li>
+<li><span class="term" tabindex="0" data-term="0">304</span> Not Modified means &quot;use the copy you have&quot;. It has headers but no body, so the
+12,000 bytes are never sent.</li>
+<li>The request still makes the full trip to the server. A <span class="term" tabindex="0" data-term="0">304</span> saves bytes, not the round
+trip.</li>
+</ul>
+</blockquote>
+<p><strong>Break it:</strong> send a date the server can't read.</p>
+<pre><code class="language-bash">curl -s -o /dev/null <span class="term" tabindex="0" data-term="10">-w</span> '%{http_code} %{size_download} bytes\n' \
+  -H &quot;<span class="term" tabindex="0" data-term="2">If-Modified-Since</span>: yesterday&quot; http://127.0.0.1:8000/notes.txt
+</code></pre>
+<p>Expect <code>200 12000 bytes</code>, not an error. The spec says to ignore an invalid date, so a typo here
+fails silently: everything works, but you pay for the full download every time.</p>
+<p><strong>Explain it back</strong></p>
+<ol>
+<li>Your site has a slow connection to a server far away. Will 304s fix slow page loads?</li>
+<li>How would you notice that a client is sending a broken date?</li>
+</ol>
+<details><summary>▶ Answers</summary>
+<ol>
+<li>Only partly. They remove the download, but each file still costs a <span class="term" tabindex="0" data-term="7">round trip</span>. To skip the
+trip, the browser has to be told it can reuse its copy without asking (<code><span class="term" tabindex="0" data-term="5">Cache-Control</span></code>).</li>
+<li>Not from errors, because there are none. The server's log shows 200 for repeat requests
+where you'd expect <span class="term" tabindex="0" data-term="0">304</span>.</li>
+</ol>
+</details>
+<h2 id="step-3-make-the-server-wrong">Step 3: Make the server wrong</h2>
+<p><strong>Goal:</strong> see that <span class="term" tabindex="0" data-term="0">304</span> means &quot;the date didn't move&quot;, which isn't the same as &quot;the file didn't
+change&quot;.</p>
+<p><strong>Do:</strong> add a line to the file, then put its old modified time back. Some deploy and backup
+tools do this by accident when they preserve or reset file times.</p>
+<pre><code class="language-bash"><span class="term" tabindex="0" data-term="13">touch -r</span> notes.txt stamp
+echo &quot;new line&quot; &gt;&gt; notes.txt
+<span class="term" tabindex="0" data-term="13">touch -r</span> stamp notes.txt
+wc -c notes.txt
+</code></pre>
+<p><strong>Predict:</strong> the file is now 12,009 bytes. What will the server answer to the same conditional
+request?</p>
+<pre><code class="language-bash">curl -s -o /dev/null <span class="term" tabindex="0" data-term="10">-w</span> '%{http_code} %{size_download} bytes\n' \
+  -H &quot;<span class="term" tabindex="0" data-term="2">If-Modified-Since</span>: $since&quot; http://127.0.0.1:8000/notes.txt
+</code></pre>
+<p><strong>Check:</strong> <code><span class="term" tabindex="0" data-term="0">304</span> 0 bytes</code>. The server says nothing changed, and it's wrong. Anyone with an old
+copy keeps it.</p>
+<blockquote>
+<p><strong>Learn:</strong></p>
+<ul>
+<li>The server compared two dates. It never looked at the contents.</li>
+<li><code><span class="term" tabindex="0" data-term="3">ETag</span></code> exists for this. It's a label for one exact version of the file, often made from
+its contents, and the client sends it back in <code><span class="term" tabindex="0" data-term="4">If-None-Match</span></code>.</li>
+<li>When a request has both headers, a server that supports ETags must go by the <span class="term" tabindex="0" data-term="3">ETag</span> and
+ignore the date.</li>
+</ul>
+</blockquote>
+<p><strong>Put it back:</strong> give the file a current date, then ask again.</p>
+<pre><code class="language-bash">touch notes.txt
+curl -s -o /dev/null <span class="term" tabindex="0" data-term="10">-w</span> '%{http_code} %{size_download} bytes\n' \
+  -H &quot;<span class="term" tabindex="0" data-term="2">If-Modified-Since</span>: $since&quot; http://127.0.0.1:8000/notes.txt
+</code></pre>
+<p>Expect <code>200 12009 bytes</code>.</p>
+<p><strong>Explain it back</strong></p>
+<ol>
+<li>After a deploy, some users still see the old CSS, and the log shows 304s for it. What would
+you check first?</li>
+</ol>
+<details><summary>▶ Answers</summary>
+<ol>
+<li>The file's modified time on the server. If the deploy gave the new file the same date as
+the old one, or an earlier one, the server keeps answering <span class="term" tabindex="0" data-term="0">304</span>. Sending an <code><span class="term" tabindex="0" data-term="3">ETag</span></code> made from
+the contents, or putting a version in the file name, fixes it for good.</li>
+</ol>
+</details>
+<h2 id="step-4-faded-let-curl-do-it">Step 4 (faded): Let curl do it</h2>
+<p><strong>Goal:</strong> a single download command you can run every hour that only transfers new versions.</p>
+<p><strong>Constraints:</strong> save to <code>copy.txt</code>. No date typed by hand. Running it twice in a row must
+print a 200, then a <span class="term" tabindex="0" data-term="0">304</span>. Find the options in <code>curl --help all</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Value</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Where to save</td>
+<td>?</td>
+<td>You need a copy to compare against next time</td>
+</tr>
+<tr>
+<td>Keep the server's date on the copy</td>
+<td>?</td>
+<td>So the copy carries the server's date, not your clock's</td>
+</tr>
+<tr>
+<td>Send that date with the request</td>
+<td>?</td>
+<td>Turns the download into a conditional one</td>
+</tr>
+</tbody>
+</table>
+<details><summary>▶ Hint: curl warns about a file that isn't there</summary>
+<p>On the first run there's no <code>copy.txt</code> to take a date from. curl prints a warning at most, and
+downloads the file normally.</p>
+</details>
+<details><summary>▶ Answer</summary>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Value</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Where to save</td>
+<td><code>-o copy.txt</code></td>
+<td>You need a copy to compare against next time</td>
+</tr>
+<tr>
+<td>Keep the server's date on the copy</td>
+<td><code><span class="term" tabindex="0" data-term="11">-R</span></code></td>
+<td>So the copy carries the server's date, not your clock's</td>
+</tr>
+<tr>
+<td>Send that date with the request</td>
+<td><code><span class="term" tabindex="0" data-term="12">-z</span> copy.txt</code></td>
+<td>Turns the download into a conditional one</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-bash">curl -s <span class="term" tabindex="0" data-term="11">-R</span> -o copy.txt <span class="term" tabindex="0" data-term="12">-z</span> copy.txt \
+  <span class="term" tabindex="0" data-term="10">-w</span> '%{http_code} %{size_download} bytes\n' http://127.0.0.1:8000/notes.txt
+</code></pre>
+</details>
+<p><strong>Predict:</strong> on the second run nothing is downloaded. Will <code>copy.txt</code> be left alone, or
+emptied?</p>
+<p><strong>Check:</strong> <code>200 12009 bytes</code>, then <code><span class="term" tabindex="0" data-term="0">304</span> 0 bytes</code>. <code>wc -c copy.txt</code> still says 12009: curl
+leaves the file alone on a <span class="term" tabindex="0" data-term="0">304</span>.</p>
+<p><strong>Break it:</strong> leave out <code><span class="term" tabindex="0" data-term="12">-z</span> copy.txt</code> and run it twice. Expect <code>200 12009 bytes</code> both times,
+because nothing tells the server what you already have. Put it back by adding <code><span class="term" tabindex="0" data-term="12">-z</span></code> again.</p>
+<p><strong>Explain it back</strong></p>
+<ol>
+<li>Where does this command keep its memory of the last download?</li>
+</ol>
+<details><summary>▶ Answers</summary>
+<ol>
+<li>In the modified time of <code>copy.txt</code>. <code><span class="term" tabindex="0" data-term="11">-R</span></code> writes the server's date there, and <code><span class="term" tabindex="0" data-term="12">-z</span></code> reads it
+back on the next run.</li>
+</ol>
+</details>
+<hr />
+<h2 id="done-when">Done when</h2>
+<p>Run the autograder from your lab folder, with the server still running:
+<code>bash &lt;this guide's folder&gt;/scripts/verify.sh</code>. Every line should say PASS; a FAIL names the
+step to revisit.</p>
+<ul>
+<li class="task"><input type="checkbox"> The autograder says <code>3 of 3 passed</code></li>
+<li class="task"><input type="checkbox"> You can say, without looking, why Step 3's <span class="term" tabindex="0" data-term="0">304</span> was wrong</li>
+</ul>
+<p>Then stop the server with Ctrl+C.</p>
+<h2 id="if-something-goes-wrong">If something goes wrong</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>curl</code> prints nothing and the code is <code>000</code></td>
+<td>The server isn't running, or it's on another port (Step 0)</td>
+</tr>
+<tr>
+<td><code>Address already in use</code> when starting the server</td>
+<td>Something else has port 8000. Use another port, and change it in every command</td>
+</tr>
+<tr>
+<td>Step 2 gives 200 twice</td>
+<td><code>$since</code> is empty, or you opened a new terminal after setting it</td>
+</tr>
+<tr>
+<td>404 for <code>notes.txt</code></td>
+<td>The server was started in a different folder (Step 0)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="glossary">Glossary</h2>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>304</code></td>
+<td>&quot;Not Modified&quot;: your copy is still good, so the server sends headers and no body</td>
+</tr>
+<tr>
+<td><code>Last-Modified</code></td>
+<td>Response header with the date the file last changed, in whole seconds</td>
+</tr>
+<tr>
+<td><code>If-Modified-Since</code></td>
+<td>Request header: send the file only if it changed after this date</td>
+</tr>
+<tr>
+<td><code>ETag</code></td>
+<td>Response header: a label for one exact version of a file, often made from its contents</td>
+</tr>
+<tr>
+<td><code>If-None-Match</code></td>
+<td>Request header that sends an ETag back: send the file only if its label is different now</td>
+</tr>
+<tr>
+<td><code>Cache-Control</code></td>
+<td>Response header that says how long a copy can be reused without asking the server</td>
+</tr>
+<tr>
+<td>conditional request</td>
+<td>A request the server fully answers only if a condition holds, such as &quot;changed since this date&quot;</td>
+</tr>
+<tr>
+<td>round trip</td>
+<td>One message to the server and its answer back. Distance sets its cost, not file size</td>
+</tr>
+<tr>
+<td><code>--bind</code></td>
+<td>Which network address the server listens on. <code>127.0.0.1</code> means this machine only</td>
+</tr>
+<tr>
+<td><code>-sI</code></td>
+<td><code>-s</code> hides the progress bar; <code>-I</code> asks for the headers only</td>
+</tr>
+<tr>
+<td><code>-w</code></td>
+<td>Prints details after the transfer, such as the status code and bytes received</td>
+</tr>
+<tr>
+<td><code>-R</code></td>
+<td>Gives the saved file the server's <code>Last-Modified</code> date instead of the current time</td>
+</tr>
+<tr>
+<td><code>-z</code></td>
+<td>Sends a date with the request. Given a file name, it uses that file's modified time</td>
+</tr>
+<tr>
+<td><code>touch -r</code></td>
+<td>Copies another file's modified time instead of using the current time</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sources-checked-2026-12-26">Sources (checked 2026-12-26)</h2>
+<ul>
+<li>Steps 1 and 2: <a href="https://docs.python.org/3/library/http.server.html">Python <code>http.server</code></a>: sends <code><span class="term" tabindex="0" data-term="1">Last-Modified</span></code>, and answers <code><span class="term" tabindex="0" data-term="2">If-Modified-Since</span></code> since Python 3.7</li>
+<li>Step 2: <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.3">RFC 9110, 13.1.3 If-Modified-Since</a>: an invalid date must be ignored</li>
+<li>Step 3: <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.2">RFC 9110, 13.1.2 If-None-Match</a> and <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.3">8.8.3 ETag</a>: how ETags are compared, and that they win over dates</li>
+<li>Step 4: <a href="https://curl.se/docs/manpage.html">curl manual</a>: <code><span class="term" tabindex="0" data-term="11">-R</span></code>, <code><span class="term" tabindex="0" data-term="10">-w</span></code> and <code><span class="term" tabindex="0" data-term="12">-z</span></code></li>
+<li>Background: <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Conditional_requests">MDN, Conditional requests</a></li>
+</ul>
+
+</main>
+<div id="tip" role="tooltip"></div>
+<script>
+const MEANINGS = [{"term": "304", "html": "&quot;Not Modified&quot;: your copy is still good, so the server sends headers and no body"}, {"term": "Last-Modified", "html": "Response header with the date the file last changed, in whole seconds"}, {"term": "If-Modified-Since", "html": "Request header: send the file only if it changed after this date"}, {"term": "ETag", "html": "Response header: a label for one exact version of a file, often made from its contents"}, {"term": "If-None-Match", "html": "Request header that sends an ETag back: send the file only if its label is different now"}, {"term": "Cache-Control", "html": "Response header that says how long a copy can be reused without asking the server"}, {"term": "conditional request", "html": "A request the server fully answers only if a condition holds, such as &quot;changed since this date&quot;"}, {"term": "round trip", "html": "One message to the server and its answer back. Distance sets its cost, not file size"}, {"term": "--bind", "html": "Which network address the server listens on. <code>127.0.0.1<\/code> means this machine only"}, {"term": "-sI", "html": "<code>-s<\/code> hides the progress bar; <code>-I<\/code> asks for the headers only"}, {"term": "-w", "html": "Prints details after the transfer, such as the status code and bytes received"}, {"term": "-R", "html": "Gives the saved file the server's <code>Last-Modified<\/code> date instead of the current time"}, {"term": "-z", "html": "Sends a date with the request. Given a file name, it uses that file's modified time"}, {"term": "touch -r", "html": "Copies another file's modified time instead of using the current time"}];
+const STORE = "guide-checks:" + location.pathname;
+const tip = document.getElementById("tip");
+
+function show(el) {
+  const m = MEANINGS[el.dataset.term];
+  if (!m) return;
+  tip.innerHTML = "<b></b>" + m.html;
+  tip.querySelector("b").textContent = m.term;
+  tip.style.display = "block";
+  const r = el.getBoundingClientRect();
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let left = Math.min(Math.max(16, r.left), window.innerWidth - w - 16);
+  let top = r.bottom + 6;
+  if (top + h > window.innerHeight - 8) top = r.top - h - 6;
+  tip.style.left = left + "px";
+  tip.style.top = top + "px";
+}
+function hide() { tip.style.display = "none"; }
+
+document.querySelectorAll(".term").forEach(el => {
+  el.addEventListener("mouseenter", () => show(el));
+  el.addEventListener("mouseleave", hide);
+  el.addEventListener("focus", () => show(el));
+  el.addEventListener("blur", hide);
+  el.addEventListener("click", e => { e.stopPropagation(); tip.style.display === "block" ? hide() : show(el); });
+});
+document.addEventListener("click", hide);
+document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+window.addEventListener("scroll", hide, { passive: true });
+
+document.querySelectorAll("pre").forEach(pre => {
+  const btn = document.createElement("button");
+  btn.className = "copy";
+  btn.textContent = "Copy";
+  btn.addEventListener("click", async () => {
+    const code = pre.querySelector("code") || pre;
+    try {
+      await navigator.clipboard.writeText(code.innerText);
+      btn.textContent = "Copied";
+    } catch (e) {
+      btn.textContent = "Select and copy";
+    }
+    setTimeout(() => (btn.textContent = "Copy"), 1500);
+  });
+  const box = document.createElement("div");  // outside the pre, so it stays put when code scrolls
+  box.className = "code";
+  pre.replaceWith(box);
+  box.append(pre, btn);
+});
+
+// Ticked boxes are remembered in this browser only.
+const boxes = [...document.querySelectorAll("li.task input")];
+let saved = [];
+try { saved = JSON.parse(localStorage.getItem(STORE) || "[]"); } catch (e) {}
+boxes.forEach((box, i) => {
+  if (saved[i] !== undefined) box.checked = saved[i];
+  box.addEventListener("change", () => {
+    try { localStorage.setItem(STORE, JSON.stringify(boxes.map(b => b.checked))); } catch (e) {}
+  });
+});
+</script>
+</body>
+</html>
