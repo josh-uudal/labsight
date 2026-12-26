@@ -4,6 +4,11 @@ Changes people using the skill would notice. The format is [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- Install and update it as a Claude Code plugin: `claude plugin install labsight --marketplace josh-uudal/labsight`
+- `personal.md` can live in `~/.claude/labsight/`, where updates don't touch it. One in the skill's folder still works
+
 ## [1.0.0] - 2026-12-26
 
 ### Added

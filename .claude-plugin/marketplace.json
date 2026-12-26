@@ -1,0 +1,8 @@
+{
+  "name": "labsight",
+  "description": "Hands-on labs for technical topics",
+  "owner": { "name": "josh-uudal" },
+  "plugins": [
+    { "name": "labsight", "source": "./" }
+  ]
+}

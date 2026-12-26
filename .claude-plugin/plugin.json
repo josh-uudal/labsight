@@ -1,0 +1,8 @@
+{
+  "name": "labsight",
+  "description": "Writes hands-on labs for technical topics and checks whether you understood them",
+  "author": { "name": "josh-uudal", "url": "https://github.com/josh-uudal" },
+  "homepage": "https://github.com/josh-uudal/labsight",
+  "repository": "https://github.com/josh-uudal/labsight",
+  "license": "MIT"
+}

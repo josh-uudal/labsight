@@ -426,9 +426,11 @@ Then tell the user where the guide is, its level, and which step to start on.
 
 ## Personal file
 
-`personal.md`, next to this file, holds what belongs to this user only. Git ignores it. Read it
-at the start if it exists; without it, use the Defaults and carry on. The user edits it, or
-asks you to ("always build the HTML copy"). It can have:
+`personal.md` holds what belongs to this user only. Look next to this file first, then at
+`~/.claude/labsight/personal.md`, and use the first one that exists; without either, use the
+Defaults and carry on. The user edits it, or asks you to ("always build the HTML copy"). If
+there isn't one yet, create it at `~/.claude/labsight/personal.md`, because plugin updates
+replace this folder. It can have:
 
 - **Their defaults,** on one line, listing only what differs from the Defaults table:
   `**Options:** level=under-the-hood, html=on`

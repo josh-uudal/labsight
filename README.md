@@ -21,7 +21,30 @@ The reasons for each part, with sources and how strong the evidence is, are in t
 
 ## Install
 
-You need [Claude Code](https://code.claude.com/docs/en/overview) and git. Run one command.
+You need [Claude Code](https://code.claude.com/docs/en/overview) and git. Run this in your terminal:
+
+```
+claude plugin install labsight --marketplace josh-uudal/labsight
+```
+
+Start a new Claude Code session afterwards. To update, run both of these, then start a new session:
+
+```
+claude plugin marketplace update labsight
+claude plugin update labsight@labsight
+```
+
+If your Claude Code is older than 2.1.292, run these two instead:
+
+```
+claude plugin marketplace add josh-uudal/labsight
+claude plugin install labsight@labsight
+```
+
+<details>
+<summary>Install with git clone instead</summary>
+
+Use this if you want to edit the skill yourself. Pick one way to install, not both.
 
 PowerShell, macOS or Linux:
 
@@ -35,9 +58,11 @@ Windows Command Prompt (cmd):
 git clone https://github.com/josh-uudal/labsight "%USERPROFILE%\.claude\skills\labsight"
 ```
 
-Start a new Claude Code session afterwards. To update, run `git pull` in that folder.
+To update, run `git pull` in that folder.
 
-**Where it works:** any computer running Claude Code, in the terminal or the desktop app. Cloud sessions, including ones you start from the web or your phone, don't read this folder. For those, add the skill to your claude.ai account or to the project's `.claude/skills/`. Labs work best on your own computer, because the guide checks the machine it runs on.
+</details>
+
+**Where it works:** any computer running Claude Code, in the terminal or the desktop app. Cloud sessions, including ones you start from the web or your phone, don't read what's installed on your computer. For those, add the skill to your claude.ai account or to the project's `.claude/skills/`. Labs work best on your own computer, because the guide checks the machine it runs on.
 
 Two extras need Python and one package each:
 
@@ -71,7 +96,7 @@ The rest of the options and their defaults are at the top of [SKILL.md](SKILL.md
 
 **Longer projects:** the skill keeps a roadmap, and questions you got wrong come back in the next guide's warm-up.
 
-**Your own settings:** put them in a file called `personal.md` in the skill's folder. Git ignores it, so updates won't touch it. Both parts are optional:
+**Your own settings:** put them in `~/.claude/labsight/personal.md` (on Windows, `%USERPROFILE%\.claude\labsight\personal.md`). It's outside the skill's folder, so updates won't touch it. If you cloned the repo, a `personal.md` in the skill's folder works too. Both parts are optional:
 
 ```markdown
 **Options:** level=under-the-hood, html=on
